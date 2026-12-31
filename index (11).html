@@ -1,0 +1,1003 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clay Climbers</title>
+<meta name="claude:search" content="A 3D clay arena game with arm-push climbing in VR, similar in movement to Gorilla Tag. Scoop clay from your arms to sculpt a pistol, SMG or AK, collect more scoops around the map and blast grumpy clay blobs. Also playable with keyboard or touch.">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#9fd8ff;font:15px system-ui,sans-serif;color:#3a2416;user-select:none}
+canvas{display:block;touch-action:none}
+#hud{position:fixed;left:10px;top:10px;background:#fff3e0dd;padding:8px 12px;border-radius:12px;font-weight:700}
+#menu{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#fff3e0;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:8px;width:min(320px,85vw);max-height:92vh;overflow:auto;text-align:center}
+button{font:700 1rem system-ui;padding:10px;border:0;border-radius:10px;background:#d9774b;color:#fff;cursor:pointer}
+button:disabled{opacity:.4}
+#pad button{font-size:.8rem;padding:2px}
+#pad{position:fixed;inset:auto 8px 8px 8px;display:flex;justify-content:space-between;align-items:end;pointer-events:none}
+#pad button{pointer-events:auto;width:54px;height:54px;touch-action:none}
+#move{display:grid;grid-template-columns:repeat(3,54px);gap:4px}
+#side{position:fixed;right:10px;top:50%;transform:translateY(-50%);width:110px;background:#fff3e0dd;padding:10px;border-radius:12px;font-weight:700;text-align:center;pointer-events:none}
+#bar{height:12px;background:#0002;border-radius:6px;overflow:hidden;margin:4px 0 10px}
+#fill{height:100%;width:100%;background:#4caf50}
+#ammo{font-size:1.8rem}
+#aim{position:fixed;left:50%;top:50%;margin:-12px 0 0 -6px;color:#fff;font-size:22px;pointer-events:none;text-shadow:0 0 3px #000}
+#phone,#phonemsg{display:none}
+#start{position:fixed;inset:0;z-index:20;background:linear-gradient(#9fd8ff,#8bc46a);display:flex;flex-direction:column;gap:24px;align-items:center;justify-content:center;text-align:center}
+#start h1{font-size:clamp(2rem,9vw,4rem);margin:0}
+#start button{font-size:1.8rem;padding:18px;width:min(320px,80vw)}
+#start [hidden]{display:none}
+#gomenu,#menu.over>*:not(b):not(#msg):not(#close):not(#gomenu){display:none}
+#menu.over #gomenu,#menu.mp #gomenu{display:block}
+#start input{font:700 1.5rem system-ui;padding:14px;width:min(320px,80vw);box-sizing:border-box;text-align:center;border:0;border-radius:10px;user-select:text;}
+#start{gap:12px!important;overflow:auto;justify-content:safe center!important}
+#options,#renaming{display:flex;flex-direction:column;align-items:center;gap:8px}
+#entry{display:flex;flex-direction:column;align-items:center;gap:8px}
+#digits{display:grid;grid-template-columns:repeat(3,80px);gap:8px}
+#start #digits button{width:auto;padding:10px;font-size:1.5rem}
+#start #keys{display:grid;grid-template-columns:repeat(10,28px);gap:3px}
+#start #keys button{width:auto;padding:5px 0;font-size:.85rem;border-radius:5px}
+#cursor{position:fixed;z-index:50;width:18px;height:18px;margin:-11px 0 0 -11px;border:2px solid #fff;border-radius:50%;background:#d9774b99;box-shadow:0 0 4px #000;pointer-events:none;display:none}
+</style>
+</head>
+<body>
+<button id="leave" style="display:none;position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:5;font-size:.75rem;padding:5px 8px">Exit phone VR</button>
+<div id="cursor"></div>
+<div id="start"><h1>Clay Climbers</h1><button id="startvr">Enter headset VR</button><small id="startmsg"></small><button id="play" hidden>Play</button><button id="settings" hidden>Settings</button><div id="options" hidden><b id="who"></b><button id="rename">Change name</button><div id="renaming" hidden><input id="name" placeholder="New name" maxlength="12" autocomplete="off" readonly inputmode="none"><div id="keys"></div><button id="savename">Save</button></div><button id="optback">Back</button></div><button id="multi" hidden>Multiplayer</button><button id="normal" hidden>Normal</button><div id="entry" hidden><input id="code" placeholder="Make a code" readonly><div id="digits"></div><button id="join">Join</button></div></div>
+<div id="aim">+</div>
+<div id="hud"></div>
+<div id="side">Health <span id="hp">100</span><div id="bar"><div id="fill"></div></div>Ammo<div id="ammo">–</div></div>
+<div id="pad">
+  <div id="move"><span></span><button data-k="KeyW">▲</button><span></span><button data-k="KeyA">◀</button><button data-k="KeyS">▼</button><button data-k="KeyD">▶</button></div>
+  <div><button data-k="Space">Jump</button> <button data-k="Fire">Fire</button> <button data-k="Grab">Grab</button> <button data-k="Back">Put back</button> <button data-k="Drop">Drop</button> <button id="open">Menu</button></div>
+</div>
+<div id="menu">
+  <b style="font-size:1.6rem">Clay Climbers</b>
+  <span id="msg">Tear parts off your arms, then shape them into a blaster. Clay used in a blaster never comes back. Find orange clay balls to get more scoops.</span>
+  <button data-w="1">Pistol (12 shots)</button>
+  <button data-w="2">SMG (60 shots)</button>
+  <button data-w="3">AK-47 (45 shots)</button>
+  <button id="back">Put a chunk back on your arm</button>
+  <button id="drop">Drop a chunk</button>
+  <button id="buy">Buy ammo (½ chunk)</button>
+  <button id="grab">Tear a part off your arm</button>
+  <button id="close">Play</button>
+  <button id="gomenu">Go to menu</button>
+  <button id="vr">Enter headset VR</button>
+  <button id="phone">Phone VR (Cardboard holder)</button>
+  <small id="phonemsg">Turn your phone sideways. Look around by moving your head, look down to walk, and tap to make a pistol and fire.</small>
+  <small>Keys: WASD move, Space jump, G grab a chunk, R put it back, T drop it, drag to look, click to fire, M menu.<br>VR: push the ground and walls with your hands. Grip your other arm and pull to tear off a chunk; it stays in your hand. Tap grip on the arm to put it back, or grip away from your arm to drop it. Grip a dropped chunk to pick it up. A/X, trigger and grip bend your fingers. B/Y opens the menu. Thumbsticks turn. Guns crumble when out of shots. Buy ammo in the menu before then.</small>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script>
+const $=id=>document.getElementById(id), V=(x,y,z)=>new THREE.Vector3(x,y,z);
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x9fd8ff);
+const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.03,150); camera.rotation.order='YXZ'; camera.position.y=1.5;
+const rig=new THREE.Group(); rig.add(camera); scene.add(rig);
+const renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setSize(innerWidth,innerHeight); renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.xr.enabled=true; document.body.prepend(renderer.domElement);
+renderer.outputEncoding=THREE.sRGBEncoding;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+scene.add(new THREE.HemisphereLight(0xcfe6ff,0x5a4636,.75));
+const sun=new THREE.DirectionalLight(0xfff0d8,1.35);sun.position.set(18,30,12);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-35,right:35,top:35,bottom:-35,near:1,far:90});sun.shadow.bias=-.0005;sun.shadow.normalBias=.03;scene.add(sun);
+scene.fog=new THREE.Fog(0xcfe4f5,30,95);
+const col=c=>new THREE.Color(c).convertSRGBToLinear();
+function canvasTex(draw){
+  const c=document.createElement('canvas');c.width=c.height=256;draw(c.getContext('2d'));
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;return t;
+}
+const speckle=(g,n,size,lo,hi)=>{for(let i=0;i<n;i++){const v=lo+Math.random()*(hi-lo)|0;g.fillStyle=`rgb(${v},${v},${v})`;g.beginPath();g.arc(Math.random()*256,Math.random()*256,Math.random()*size,0,7);g.fill()}};
+// fingerprints and pits pressed into the clay
+const prints=canvasTex(g=>{g.fillStyle='#888';g.fillRect(0,0,256,256);speckle(g,900,3,105,165);g.strokeStyle='#777';
+  for(let i=0;i<9;i++){const x=Math.random()*256,y=Math.random()*256;for(let r=4;r<24;r+=4){g.beginPath();g.ellipse(x,y,r,r*.7,i,0,7);g.stroke()}}});
+const grass=canvasTex(g=>{g.fillStyle='#ddd';g.fillRect(0,0,256,256);speckle(g,3500,3,130,255)});
+const brick=canvasTex(g=>{g.fillStyle='#8a8a8a';g.fillRect(0,0,256,256);for(let r=0;r<8;r++)for(let k=-1;k<4;k++){const v=195+Math.random()*60|0;g.fillStyle=`rgb(${v},${v},${v})`;g.fillRect(k*64+(r%2)*32+3,r*32+3,58,26)}speckle(g,500,2,150,230)});
+const bark=canvasTex(g=>{g.fillStyle='#bbb';g.fillRect(0,0,256,256);for(let i=0;i<260;i++){const v=90+Math.random()*150|0;g.fillStyle=`rgb(${v},${v},${v})`;g.fillRect(Math.random()*256,Math.random()*256,3+Math.random()*4,20+Math.random()*60)}});
+const mats={}, mat=(c,map,rough=.82,metal=0)=>{
+  const key=c+'/'+(map?map.uuid:'')+rough+metal;
+  return mats[key]||(mats[key]=new THREE.MeshStandardMaterial({color:col(c),roughness:rough,metalness:metal,map:map||null,bumpMap:map||prints,bumpScale:map?.03:.006}));
+};
+const shade=m=>{m.castShadow=m.receiveShadow=true;return m};
+function lump(r,c){
+  const g=new THREE.SphereGeometry(r,20,14), p=g.attributes.position, n=g.attributes.normal;
+  for(let i=0;i<p.count;i++){const v=V().fromBufferAttribute(p,i);v.multiplyScalar(1+.06*Math.sin(v.x/r*5)*Math.sin(v.y/r*4+1)*Math.cos(v.z/r*6));p.setXYZ(i,v.x,v.y,v.z);v.normalize();n.setXYZ(i,v.x,v.y,v.z)}
+  return shade(new THREE.Mesh(g,mat(c)));
+}
+function box(w,h,d,c,x,y,z,map){
+  const g=new THREE.BoxGeometry(w,h,d);
+  if(map){const uv=g.attributes.uv,dim=[[d,h],[d,h],[w,d],[w,d],[w,h],[w,h]];for(let i=0;i<uv.count;i++){const [a,b]=dim[i/4|0];uv.setXY(i,uv.getX(i)*a/3,uv.getY(i)*b/3)}}
+  const m=shade(new THREE.Mesh(g,mat(c,map,.95)));m.position.set(x,y,z);return m;
+}
+const sky=new THREE.Mesh(new THREE.SphereGeometry(120,24,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,
+  vertexShader:'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+  fragmentShader:'varying vec3 p;void main(){float h=clamp(normalize(p).y*2.0,0.0,1.0);gl_FragColor=vec4(mix(vec3(0.81,0.89,0.96),vec3(0.25,0.52,0.88),h),1.0);}'}));
+scene.add(sky);
+for(let i=0;i<14;i++){const c=new THREE.Group(),m=new THREE.MeshBasicMaterial({color:0xffffff,fog:false,transparent:true,opacity:.85});
+  for(let k=0;k<5;k++){const b=new THREE.Mesh(new THREE.SphereGeometry(2+Math.random()*2,10,8),m);b.position.set(k*3-6,Math.random(),Math.random()*3);b.scale.y=.5;c.add(b)}
+  c.position.set(Math.sin(i*2.1)*75,28+i%4*5,Math.cos(i*2.1)*75);scene.add(c)}
+
+// map
+const solids=[], walls=[], mapStart=scene.children.length;
+function block(w,h,d,c,x,z,y=h/2){const m=box(w,h,d,c,x,y,z,c===0x8bc46a?grass:c===0x8a5a3b?bark:brick);scene.add(m);walls.push(m);solids.push(new THREE.Box3().setFromObject(m))}
+block(60,1,60,0x8bc46a,0,0,-.5);
+for(const s of[-1,1]){block(60,6,1,0xc98d63,0,s*30);block(1,6,60,0xc98d63,s*30,0)}
+[[-6,-6,3,1],[6,-8,3,2],[11,3,4,3],[-12,4,4,2],[0,-16,6,3.5],[-18,-15,5,4],[18,-17,4,5],[16,15,6,1.5],[-15,17,5,3],[0,14,3,1]].forEach(([x,z,s,h],i)=>block(s,h,s,[0xe09a5f,0xb97a9c,0x7fa8c9][i%3],x,z));
+for(let i=0;i<14;i++){const x=Math.sin(i*2.4)*(9+i*1.3),z=Math.cos(i*2.4)*(9+i*1.3);block(.8,5,.8,0x8a5a3b,x,z);for(let k=0;k<6;k++){const t=lump(1+k%3*.25,[0x4f8f46,0x5e9e52,0x6fae58][k%3]);t.position.set(x+Math.sin(k*2.3)*1.1,5.6+(k%3)*.55,z+Math.cos(k*2.3)*1.1);scene.add(t)}}
+
+const mapParts=scene.children.slice(mapStart+1); // everything except the ground
+
+// grass tufts and pebbles
+const tuft=new THREE.InstancedMesh(new THREE.ConeGeometry(.04,.22,4),mat(0x5d9a48),900), stone=new THREE.InstancedMesh(new THREE.SphereGeometry(.09,7,5),mat(0x8d8a84),160), dummy=new THREE.Object3D();
+for(const mesh of[tuft,stone]){for(let i=0;i<mesh.count;i++){dummy.position.set((Math.random()-.5)*57,mesh===tuft?.09:.02,(Math.random()-.5)*57);dummy.rotation.set((Math.random()-.5)*.5,Math.random()*7,(Math.random()-.5)*.5);dummy.scale.setScalar(.5+Math.random());dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix)}mesh.receiveShadow=true;scene.add(mesh)}
+
+// scoops and blobs
+let health=100,held=0,scoops=2,weapon=0,popped=0,cool=0,firing=false,safe=2;
+const pickups=[[0,5.2,-16],[18,6.2,-17],[-18,5.2,-15],[11,4.2,3],[-15,4.2,17],[20,1,20],[-22,1,-2]].map(p=>{const m=lump(.35,0xff8a2b);m.position.set(...p);scene.add(m);return{m,wait:0}});
+const blobs=[], TOTAL=15; let won=false;
+function blockBlob(p){
+  let hit=false;const r=.75;
+  for(const b of solids){
+    if(b.max.y<.2)continue; // the ground
+    const x0=b.min.x-r,x1=b.max.x+r,z0=b.min.z-r,z1=b.max.z+r;
+    if(p.x<=x0||p.x>=x1||p.z<=z0||p.z>=z1)continue;
+    const d=Math.min(p.x-x0,x1-p.x,p.z-z0,z1-p.z);
+    if(d===p.x-x0)p.x=x0;else if(d===x1-p.x)p.x=x1;else if(d===p.z-z0)p.z=z0;else p.z=z1;
+    hit=true;
+  }
+  return hit;
+}
+function place(b){
+  for(let i=0;i<30;i++){const a=Math.random()*7,d=14+Math.random()*12;b.m.position.set(Math.sin(a)*d,.7,Math.cos(a)*d);if(!blockBlob(b.m.position.clone()))break}
+  b.life=(b.life||0)+1;b.hp=6;b.reload=2+Math.random()*2;b.side=Math.random()<.5?-1:1;b.detour=0;
+}
+for(let i=0;i<7;i++){const kind=i<3?'walker':i<5?'climber':'shooter';const m=lump(.7,{walker:0x8d5bb5,climber:0x4b2a78,shooter:0xc04fb0}[kind]);for(const s of[-.25,.25]){const e=lump(.13,0xffffff);e.position.set(s,.2,.6);const p=lump(.06,0x222222);p.position.z=.12;e.add(p);m.add(e)}if(kind==='climber')for(const x of[-.75,.75])for(const y of[-.25,.3]){const c=lump(.17,0xd9c7f0);c.position.set(x,y,.25);m.add(c)}
+  if(kind==='shooter'){const c=shade(new THREE.Mesh(new THREE.CylinderGeometry(.14,.2,.5,12),mat(0x3a2450)));c.rotation.x=Math.PI/2;c.position.set(0,-.2,.8);m.add(c)}
+  scene.add(m);const b={m,kind};place(b);blobs.push(b)}
+
+// shooter projectiles
+const orbs=[];
+function fireOrb(b,head){
+  const m=lump(.16,0xff4fd8);m.position.copy(b.m.position).add(V(0,-.2,1.1).applyQuaternion(b.m.quaternion));scene.add(m);
+  orbs.push({m,t:4,v:head.clone().add(V(0,-.3,0)).sub(m.position).normalize().multiplyScalar(7)});
+}
+function removeOrb(o){scene.remove(o.m);o.m.geometry.dispose();orbs.splice(orbs.indexOf(o),1)}
+function flyOrbs(dt,head){
+  for(const o of[...orbs]){
+    o.t-=dt;o.m.position.addScaledVector(o.v,dt);const p=o.m.position;
+    if(safe<=0&&(p.distanceTo(head)<.45||p.distanceTo(V(head.x,head.y-.6,head.z))<.45)){
+      removeOrb(o);health=Math.max(0,health-10);info();
+      if(health===0){if(pull)endPull(false);end('Squished!',`You popped ${popped} blobs.`);return}
+    }else if(o.t<=0||solids.some(s=>s.containsPoint(p)))removeOrb(o);
+  }
+}
+const canSee=(b,head)=>{const d=head.clone().sub(b.m.position),len=d.length();ray.set(b.m.position,d.normalize());const h=ray.intersectObjects(walls,false)[0];return !h||h.distance>len};
+// climbers go up anything in their way, then drop back down on the other side
+function climb(b,was,dt){
+  const p=b.m.position;let floor=.7,up=false;
+  for(const s of solids){
+    if(s.max.y<.2||p.x<=s.min.x-.75||p.x>=s.max.x+.75||p.z<=s.min.z-.75||p.z>=s.max.z+.75)continue;
+    if(s.max.y>p.y-.65)up=true;else floor=Math.max(floor,s.max.y+.7);
+  }
+  if(up){p.x=was.x;p.z=was.z;p.y+=2*dt}else p.y=Math.max(floor,p.y-6*dt);
+}
+
+// hands, arms, gun
+const SKIN=0xc9704a;
+function makeHand(s){
+  const g=new THREE.Group(), palm=lump(.075,SKIN);palm.scale.set(1.1,.65,1);g.add(palm);
+  const bone=(r1,r2,len)=>{const a=shade(new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,len,10),mat(SKIN)));a.rotation.x=Math.PI/2;a.position.z=-len/2;return a};
+  const finger=()=>{
+    const f=new THREE.Group();f.rotation.order='YXZ';
+    const knuckle=lump(.028,SKIN), end=new THREE.Group();end.position.z=-.062;
+    const joint=lump(.025,SKIN), tip=lump(.023,SKIN);tip.position.z=-.052;
+    end.add(joint,bone(.022,.025,.052),tip);f.add(knuckle,bone(.025,.028,.062),end);f.userData.end=end;g.add(f);return f;
+  };
+  const wrist=lump(.05,SKIN);wrist.position.z=.07;wrist.scale.set(1,.75,1.3);g.add(wrist);
+  g.userData.fingers=[finger(),finger(),finger()]; // thumb, middle, last
+  setSide(g,s);return g;
+}
+function setSide(g,s){
+  const [thumb,middle,last]=g.userData.fingers;
+  thumb.position.set(-s*.065,0,.01);thumb.rotation.y=s*1.1;
+  middle.position.set(-s*.035,0,-.05);middle.rotation.y=s*.18;
+  last.position.set(s*.035,0,-.05);last.rotation.y=-s*.18;
+}
+const hands=[-1,1].map((s,i)=>{
+  const c=renderer.xr.getController(i); rig.add(c);
+  const h={s,c,m:makeHand(s),n:1,last:null,normal:V(0,1,0),arm:new THREE.Group(),anchor:null,pos:V(0,0,0),shoulder:V(0,0,0),pad:null,prev:false};
+  h.arm.add(shade(new THREE.Mesh(new THREE.CylinderGeometry(.038,.048,1,12),mat(SKIN))));
+  h.bits=[.3,.02,-.26].map(y=>{const b=shade(new THREE.Mesh(new THREE.LatheGeometry([[.04,-.13],[.075,-.12],[.09,-.06],[.092,.05],[.078,.11],[.04,.13]].map(q=>new THREE.Vector2(...q)),14),mat(0xd98258)));b.position.y=y;h.arm.add(b);return b});
+  rig.add(h.m,h.arm);
+  c.addEventListener('connected',e=>{h.pad=e.data.gamepad;h.side=e.data.handedness;h.s=h.side==='left'?-1:1;setSide(h.m,h.s)});
+  const beam=new THREE.Line(new THREE.BufferGeometry().setFromPoints([V(0,0,0),V(0,0,-6)]),new THREE.LineBasicMaterial({color:0xffffff}));beam.visible=false;c.add(beam);h.beam=beam;
+  c.addEventListener('selectstart',()=>{if(stage<2||panel.visible)pickPanel(c);else{if(pressPlay(new THREE.Ray(V().setFromMatrixPosition(c.matrixWorld),V(0,0,-1).transformDirection(c.matrixWorld))))return;h.trig=true;if(h.side!=='left'||hands.length<2){firing=true;shoot()}}});
+  c.addEventListener('squeezestart',()=>{
+    const o=hands.find(o=>o!==h), near=new THREE.Line3(o.pos.clone(),o.shoulder.clone()).closestPointToPoint(c.position,true,V()).distanceTo(c.position)<.16;
+    const found=dropped.find(d=>world(c.position).distanceTo(d.m.position)<.3);
+    if(near&&o.n)startPull(o,h,false);        // pull to tear off; let go early to put one back
+    else if(found)pickUp(found,h);
+    else if(held&&holder()===h){if(near)putBack(o);else drop()}
+  });
+  c.addEventListener('squeezeend',()=>{
+    if(!pull||pull.auto||pull.to!==h)return;
+    const from=pull.from;endPull(false);
+    if(held&&holder()===h)putBack(from);
+  });
+  c.addEventListener('selectend',()=>{h.trig=false;if(h.side!=='left')firing=false});
+  return h;
+});
+const gun=new THREE.Group(); rig.add(gun);
+let kick=0;
+const flash=new THREE.Group();{const m=new THREE.MeshBasicMaterial({color:0xffd66b,transparent:true,opacity:.9,depthWrite:false});
+  for(let i=0;i<3;i++){const c=new THREE.Mesh(new THREE.ConeGeometry(.035,.16,6),m);c.rotation.set(-Math.PI/2,0,0);c.rotation.z=i*2;c.position.set(Math.sin(i*2)*.015,Math.cos(i*2)*.015,-.07);flash.add(c)}
+  flash.add(new THREE.PointLight(0xffb347,1.5,3));}
+flash.visible=false;rig.add(flash);
+const STEEL=0x7d838d, WOOD=0x8a5230, GRIP=0x3a3c42, MUZZLE=[0,-.24,-.45,-.75];
+function buildGun(gun,weapon){
+  gun.children.forEach(c=>c.geometry.dispose());gun.clear();
+  const put=(m,y,z,tilt=0)=>{m.position.set(0,y,z);m.rotation.x+=tilt;gun.add(m)};
+  const slab=(w,h,d,y,z,c,metal,tilt)=>put(shade(new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c,null,metal?.45:.7,metal?.35:0))),y,z,tilt);
+  const tube=(r,len,y,z,c=STEEL)=>{const m=shade(new THREE.Mesh(new THREE.CylinderGeometry(r,r,len,14),mat(c,null,.38,.4)));m.rotation.x=Math.PI/2;put(m,y,z)};
+  const guard=z=>{const m=new THREE.Mesh(new THREE.TorusGeometry(.028,.006,8,14),mat(STEEL,null,.4,.7));m.rotation.y=Math.PI/2;put(m,.008,z)};
+  if(weapon===1){
+    slab(.05,.05,.23,.075,-.09,STEEL,1);slab(.046,.028,.2,.038,-.08,GRIP);slab(.044,.13,.065,-.035,.005,GRIP,0,-.22);
+    tube(.014,.03,.075,-.215);slab(.012,.018,.014,.108,-.19,GRIP);slab(.03,.018,.014,.108,.005,GRIP);guard(-.048);
+  }
+  if(weapon===2){
+    slab(.075,.085,.3,.065,-.11,STEEL,1);tube(.026,.14,.07,-.32,GRIP);tube(.014,.07,.07,-.42);slab(.035,.02,.22,.118,-.1,GRIP);
+    slab(.045,.2,.055,-.07,-.13,GRIP,0,.08);slab(.048,.13,.065,-.035,.02,GRIP,0,-.25);tube(.012,.2,.075,.13);slab(.04,.11,.025,.035,.235,GRIP);guard(-.045);
+  }
+  if(weapon===3){
+    slab(.06,.085,.3,.062,-.08,STEEL,1);slab(.055,.025,.27,.115,-.08,STEEL,1);slab(.066,.065,.18,.055,-.32,WOOD);tube(.017,.18,.105,-.32);
+    tube(.014,.34,.065,-.56);tube(.021,.05,.065,-.72);slab(.012,.07,.014,.105,-.66,STEEL,1);slab(.03,.035,.03,.14,-.2,STEEL,1);
+    // curved magazine
+    for(let k=0;k<4;k++)slab(.042,.062,.07,-.008-k*.045,-.14-k*k*.008,STEEL,1,k*.17);
+    slab(.044,.125,.06,-.035,.04,WOOD,0,-.3);slab(.052,.085,.2,.04,.17,WOOD,0,.1);slab(.055,.12,.04,.015,.28,WOOD);guard(-.035);
+  }
+}
+function sculpt(){buildGun(gun,weapon);sync()}
+const tracers=[], ray=new THREE.Raycaster();
+function shoot(){
+  if(won||!weapon||forming>0||cool>0||panel.visible||(!renderer.xr.isPresenting&&$('menu').style.display!=='none'))return;
+  cool=[0,.4,.1,.14][weapon];ammo--;kick=1;bang(weapon);
+  flash.position.copy(gun.position).add(V(0,.07,MUZZLE[weapon]).applyQuaternion(gun.quaternion));flash.quaternion.copy(gun.quaternion);flash.rotateZ(Math.random()*6);flash.visible=true;
+  const from=renderer.xr.isPresenting?gun:camera; from.updateMatrixWorld();
+  const o=V().setFromMatrixPosition(from.matrixWorld), d=V(0,0,-1).transformDirection(from.matrixWorld);
+  const spread=[0,0,.05,.02][weapon]; d.x+=(Math.random()-.5)*spread; d.y+=(Math.random()-.5)*spread; d.normalize();
+  ray.set(o,d);
+  const hit=ray.intersectObjects(blobs.map(b=>b.m).concat(walls),false)[0];
+  const end=hit?hit.point:o.clone().addScaledVector(d,40);
+  const b=hit&&blobs.find(b=>b.m===hit.object);
+  if(b){const dmg=[0,1.5,1,3][weapon];if(following())report('h',blobs.indexOf(b),b.life,dmg);else hurt(b,dmg)}
+  const start=V(0,.07,MUZZLE[weapon]);gun.updateWorldMatrix(true,false);start.applyMatrix4(gun.matrixWorld);
+  const l=new THREE.Line(new THREE.BufferGeometry().setFromPoints([start,end]),new THREE.LineBasicMaterial({color:0xfff2a0}));scene.add(l);tracers.push({l,t:.06});
+  if(ammo<=0){crumble();weapon=0;firing=false;sculpt()}info();
+}
+
+// animations: crumbs, clay flying into an arm, and gun sculpting
+const crumbs=[], flyers=[];
+function crumble(){
+  for(let i=0;i<14;i++){const m=lump(.025,SKIN);m.position.copy(gun.position);rig.add(m);crumbs.push({m,t:.7,v:V(Math.random()-.5,Math.random(),Math.random()-.5).multiplyScalar(1.6)})}
+}
+function collect(at,h){
+  const m=lump(.3,0xff8a2b);rig.add(m);flyers.push({m,from:local(at),h,t:0});
+}
+let audio,noise;
+function bang(w){
+  try{
+    audio=audio||new AudioContext();audio.resume();
+    if(!noise){noise=audio.createBuffer(1,audio.sampleRate*.3,audio.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.exp(-i/(d.length*.12))}
+    const src=audio.createBufferSource(),f=audio.createBiquadFilter(),g=audio.createGain();
+    src.buffer=noise;f.type='lowpass';f.frequency.value=[0,2600,3400,1800][w];g.gain.value=.3;src.connect(f);f.connect(g);g.connect(audio.destination);src.start();
+  }catch(e){}
+}
+function animate(dt){
+  kick=Math.max(0,kick-dt*9);if(kick<.55)flash.visible=false;
+  for(const c of[...crumbs]){c.t-=dt;c.v.y-=5*dt;c.m.position.addScaledVector(c.v,dt);c.m.scale.setScalar(Math.max(0,c.t/.7));if(c.t<=0){rig.remove(c.m);c.m.geometry.dispose();crumbs.splice(crumbs.indexOf(c),1)}}
+  for(const f of[...flyers]){
+    f.t+=dt*1.6;const k=Math.min(1,f.t);
+    f.m.position.copy(f.from).lerp(f.h.arm.position,k*k);f.m.position.y+=Math.sin(k*Math.PI)*.35;
+    f.m.scale.setScalar(1-.75*k);f.m.rotation.x+=dt*12;
+    if(k>=1){rig.remove(f.m);f.m.geometry.dispose();flyers.splice(flyers.indexOf(f),1);f.h.pop=1}
+  }
+  for(const h of hands){h.pop=Math.max(0,(h.pop||0)-dt*2.5);const w=1+Math.sin(h.pop*Math.PI*3)*h.pop*.6;h.bits.forEach(b=>b.scale.set(w,b.userData.half?.5:1,w))}
+  if(forming>0){
+    forming=Math.max(0,forming-dt*.9);const t=1-forming;
+    // the ball squishes and spins, then each gun part stretches out of it
+    ball.visible=forming>0;ball.position.copy(gun.position);ball.rotation.y+=dt*14;
+    const squish=Math.sin(t*30)*.35*(1-t), size=t<.45?1:Math.max(0,1-(t-.45)/.4);
+    ball.scale.set(size*(1+squish),size*(1-squish),size*(1+squish));
+    gun.children.forEach((c,i)=>{const k=Math.max(0,Math.min(1,(t-.35-i*.06)/.3));c.scale.setScalar(Math.max(.001,k+Math.sin(k*Math.PI)*.35))});
+  }else ball.visible=false;
+}
+const ball=lump(.11,SKIN);ball.visible=false;rig.add(ball);
+
+// winning
+function retire(b){b.dead=true;b.m.visible=false;b.m.position.set(0,-100,0)}
+function defeat(b){
+  popped++;
+  // bring this one back only while more blobs are still waiting to appear
+  if(TOTAL-popped>blobs.filter(o=>o!==b&&!o.dead).length)place(b);else retire(b);
+  if(popped>=TOTAL&&!won)win();
+  info();
+}
+function end(title,text){
+  won=true;firing=false;endTitle=title;endText=text;
+  $('msg').textContent=title+' '+text;$('close').textContent='Try again';
+  $('menu').classList.add('over');$('menu').style.display='flex';
+  if(renderer.xr.isPresenting&&!panel.visible)toggleMenu();
+  panel.scale.setScalar(1);drawPanel();
+}
+const win=()=>end('You win!',`All ${TOTAL} blobs popped.`);
+function goMenu(){
+  reset();stage=0;codePad=null;panel.visible=renderer.xr.isPresenting;panel.scale.setScalar(3);drawPanel();
+  $('menu').style.display='none';$('start').style.display='';$('startvr').hidden=$('normal').hidden=$('multi').hidden=$('entry').hidden=true;$('play').hidden=false;$('startmsg').textContent='';
+}
+function again(){reset(!!multi);if(multi)enterLobby();$('msg').textContent='Grab parts off your arms and shape them into a blaster.';$('close').textContent='Play';panel.visible=false;$('menu').style.display='none'}
+
+// menus
+let stage=0,endTitle='',endText='',codePad=null;
+const KEYS=['1','2','3','4','5','6','7','8','9','⌫','0','Join'];
+const cv=document.createElement('canvas');cv.width=512;cv.height=640;const tex=new THREE.CanvasTexture(cv);tex.encoding=THREE.sRGBEncoding;
+const panel=new THREE.Mesh(new THREE.PlaneGeometry(.8,1),new THREE.MeshBasicMaterial({map:tex,depthTest:false,toneMapped:false,fog:false}));panel.visible=false;panel.renderOrder=9;rig.add(panel);
+const items=['Pistol (12 shots)','SMG (60 shots)','AK-47 (45 shots)','Buy ammo (half chunk)','Close'];
+function drawPanel(){
+  const g=cv.getContext('2d');g.fillStyle='#fff3e0';g.fillRect(0,0,512,640);g.textAlign='center';g.font='bold 36px system-ui';
+  const btn=(t,x,y,w,h)=>{g.fillStyle='#d9774b';g.fillRect(x,y,w,h);g.fillStyle='#fff';g.fillText(t,x+w/2,y+h/2+13)};
+  if(stage===1&&codePad!==null){g.fillStyle='#3a2416';g.fillText('Code: '+codePad,256,60);g.font='bold 20px system-ui';g.fillText($('startmsg').textContent.slice(0,52),256,105);g.font='bold 36px system-ui';KEYS.forEach((t,i)=>btn(t,46+i%3*145,130+(i/3|0)*100,130,85));btn('Back',46,540,420,75);tex.needsUpdate=true;return}
+  if(stage===1)btn('Multiplayer',40,290,432,100);
+  if(stage<2){g.fillStyle='#3a2416';g.font='bold 64px system-ui';g.fillText('Clay Climbers',256,200);g.fillStyle='#d9774b';g.fillRect(40,420,432,100);g.fillStyle='#fff';g.font='bold 44px system-ui';g.fillText(stage?'Normal':'Play',256,485);tex.needsUpdate=true;return}
+  if(won){g.fillStyle='#3a2416';g.font='bold 80px system-ui';g.fillText(endTitle,256,170);g.font='bold 30px system-ui';g.fillText(endText,256,250);[['Try again',340],['Go to menu',470]].forEach(([t,y])=>{g.fillStyle='#d9774b';g.fillRect(40,y,432,100);g.fillStyle='#fff';g.font='bold 40px system-ui';g.fillText(t,256,y+64)});tex.needsUpdate=true;return}
+  g.fillStyle='#3a2416';g.fillText(`On arms ${scoops+half/2}  In hand ${held}  Popped ${popped}`,256,70);
+  items.forEach((t,i)=>{g.fillStyle=(i<3&&(weapon||held<i+1))||(i===3&&!canBuy())?'#ccc':'#d9774b';g.fillRect(40,120+i*100,432,80);g.fillStyle='#fff';g.fillText(t,256,173+i*100)});tex.needsUpdate=true;
+}
+// the same readout for the headset, floating to the right of your view
+const sideCv=document.createElement('canvas');sideCv.width=256;sideCv.height=256;const sideTex=new THREE.CanvasTexture(sideCv);sideTex.encoding=THREE.sRGBEncoding;
+const sideHud=new THREE.Mesh(new THREE.PlaneGeometry(.17,.17),new THREE.MeshBasicMaterial({map:sideTex,transparent:true,depthTest:false,toneMapped:false,fog:false}));
+sideHud.position.set(.34,-.08,-.8);sideHud.renderOrder=8;sideHud.visible=false;camera.add(sideHud);
+function vitals(){
+  const shots=weapon?String(ammo):'–', colour=health>50?'#4caf50':health>25?'#ffa000':'#e53935';
+  $('hp').textContent=health;$('fill').style.width=health+'%';$('fill').style.background=colour;$('ammo').textContent=shots;
+  const g=sideCv.getContext('2d');g.clearRect(0,0,256,256);g.fillStyle='#fff3e0';g.fillRect(0,0,256,256);
+  g.textAlign='center';g.fillStyle='#3a2416';g.font='bold 38px system-ui';g.fillText('Health '+health,128,52);g.fillText('Ammo',128,160);g.font='bold 76px system-ui';g.fillText(shots,128,234);
+  g.fillStyle='#ccc';g.fillRect(24,76,208,28);g.fillStyle=colour;g.fillRect(24,76,208*health/100,28);sideTex.needsUpdate=true;
+}
+function info(){
+  vitals();
+  $('hud').textContent=multi&&!multi.game?`Code ${multi.code} · ${multi.room.peers().length<2?'Waiting for a friend':multi.room.peers().length+' players'} · On arms ${scoops+half/2} · In hand ${held}`:(multi?`Code ${multi.code} · `:'')+`On arms ${scoops+half/2} · In hand ${held} · ${['No blaster','Pistol','SMG','AK-47'][weapon]}${weapon?' '+ammo+' shots':''} · Popped ${popped}/${TOTAL}`;
+  document.querySelectorAll('[data-w]').forEach(b=>b.disabled=weapon>0||+b.dataset.w>held);$('grab').disabled=!scoops;$('back').disabled=$('drop').disabled=!held;$('buy').disabled=!canBuy();drawPanel();
+}
+// removable parts sit on the arms; n counts how many each arm has
+function sync(){
+  while(hands[0].n+hands[1].n<scoops)hands[hands[0].n<=hands[1].n?0:1].n++;
+  while(hands[0].n+hands[1].n>scoops)hands[hands[0].n>=hands[1].n?0:1].n--;
+  const spare=hands[0].n<=hands[1].n?hands[0]:hands[1];
+  hands.forEach(h=>h.bits.forEach((b,k)=>{b.userData.half=!!half&&h===spare&&k===h.n;b.visible=k<h.n||b.userData.half}));
+}
+let pull=null;
+const loose=lump(.09,0xd98258), strand=new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,7),mat(0xd98258));
+loose.visible=strand.visible=false;rig.add(loose,strand);
+function startPull(from,to,auto){
+  if(pull||!from.n)return;
+  from.n--;const b=from.bits[from.n];b.visible=false;pull={from,to,auto,t:0,bit:b};loose.visible=strand.visible=true;
+}
+function endPull(torn){
+  if(!pull)return;
+  if(torn){scoops--;held++;carrier=pull.to}else pull.from.n++;
+  pull=null;loose.visible=strand.visible=false;sync();
+  if(torn){ // the chunk is now in your hand: show the menu
+    info();
+    if(renderer.xr.isPresenting){if(!panel.visible)toggleMenu()}else $('menu').style.display='flex';
+  }
+}
+function stretch(dt){
+  if(!pull)return;
+  const from_arm=pull.from.arm;from_arm.updateMatrix();
+  const a=pull.bit.position.clone().applyMatrix4(from_arm.matrix), b=pull.to.pos; let end;
+  if(pull.auto){pull.t+=dt*2.2;end=a.clone().lerp(b,Math.min(1,pull.t))}else end=b.clone();
+  loose.position.copy(end);
+  const d=end.clone().sub(a), len=d.length();
+  strand.position.copy(a).addScaledVector(d,.5);strand.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());
+  const thick=Math.max(.004,.03-len*.1);strand.scale.set(thick,len,thick);
+  if(pull.auto?pull.t>=1:len>.22)endPull(true);
+}
+function grab(){
+  if(renderer.xr.isPresenting)return;
+  const from=hands[0].n?hands[0]:hands[1];
+  if(!from.n)return;
+  $('menu').style.display='none';carrier=hands[0];startPull(from,hands[0],true);
+}
+// chunks in your hand: show them, put them back, drop them, pick them up
+let carrier=null;const dropped=[];
+const inHand=[0,1,2].map(()=>{const m=lump(.062,0xd98258);m.visible=false;rig.add(m);return m});
+const holder=()=>carrier||(renderer.xr.isPresenting?hands[1]:hands[0]);
+function showCarried(){
+  inHand.forEach((m,k)=>{m.visible=k<held;m.position.copy(holder().pos).add(V([0,-.035,.035][k],k?-.065:-.075,k?-.02:-.05).applyQuaternion(holder().m.quaternion))});
+}
+function putBack(h){
+  if(!held)return;
+  h=h||(hands[0].n<=hands[1].n?hands[0]:hands[1]);
+  held--;scoops++;h.n++;h.pop=1;sync();info();
+}
+// walk from your head toward the drop spot and stop just before the first solid
+function stopAtWall(from,to,r){
+  const free=from.clone(),n=Math.ceil(from.distanceTo(to)/.03)||1;
+  for(let i=1;i<=n;i++){
+    const q=from.clone().lerp(to,i/n);
+    if(solids.some(b=>b.clone().expandByScalar(r).containsPoint(q)))break;
+    free.copy(q);
+  }
+  to.copy(free);
+}
+function drop(){
+  if(!held)return;
+  const h=holder(), m=lump(.11,0xd98258);
+  if(renderer.xr.isPresenting)m.position.copy(world(h.pos));
+  else m.position.copy(world(camera.position)).add(V(0,-.3,-1.6).applyAxisAngle(V(0,1,0),camera.rotation.y));
+  stopAtWall(world(camera.position),m.position,.11); // never let it cross a wall
+  scene.add(m);dropped.push({m,vy:0,wait:.8});held--;info();
+}
+function pickUp(d,h){
+  scene.remove(d.m);d.m.geometry.dispose();dropped.splice(dropped.indexOf(d),1);held++;carrier=h;info();
+}
+function fall(dt){
+  for(const d of[...dropped]){
+    const p=d.m.position, was=p.y;d.wait-=dt;d.vy-=9.8*dt;p.y+=d.vy*dt;
+    let floor=.07;
+    for(const b of solids)if(p.x>b.min.x&&p.x<b.max.x&&p.z>b.min.z&&p.z<b.max.z&&was>=b.max.y)floor=Math.max(floor,b.max.y+.07);
+    if(p.y<floor){p.y=floor;d.vy=0;d.m.scale.set(1.2,.7,1.2)}
+    // outside a headset you pick it up by walking over it
+    if(!renderer.xr.isPresenting&&d.wait<=0){const f=world(camera.position);if(Math.hypot(f.x-p.x,f.z-p.z)<.8&&Math.abs(rig.position.y-p.y)<1.2)pickUp(d,hands[0])}
+  }
+}
+$('grab').onclick=grab;
+$('back').onclick=()=>{putBack();$('menu').style.display='none'};
+$('drop').onclick=()=>{$('menu').style.display='none';drop()};
+$('buy').onclick=()=>{buy();$('menu').style.display='none'};
+const AMMO=[0,12,60,45];let ammo=0,forming=0,half=0;
+const canBuy=()=>weapon>0&&ammo<AMMO[weapon]&&(half||scoops||held)>0;
+function buy(){
+  if(!canBuy())return;
+  if(half)half=0;else{if(held)held--;else scoops--;half=1} // the other half stays for next time
+  ammo=Math.min(AMMO[weapon],ammo+Math.floor(AMMO[weapon]/2));sync();info();
+}
+function equip(n){if(n<1||n>held||weapon)return;held-=n;weapon=n;ammo=AMMO[n];forming=1;firing=false;sculpt();info()}
+function pickPanel(c){
+  c.updateMatrixWorld();ray.ray.origin.setFromMatrixPosition(c.matrixWorld);ray.ray.direction.set(0,0,-1).transformDirection(c.matrixWorld);
+  const h=ray.intersectObject(panel)[0];if(!h)return;
+  if(stage<2){
+    const x=h.uv.x*512,y=(1-h.uv.y)*640;
+    if(codePad===null){if(y>420&&y<520)step(stage+1);else if(stage===1&&y>290&&y<390){codePad='';drawPanel()}return}
+    if(y>540){codePad=null;$('startmsg').textContent=''}
+    else{const c=Math.floor((x-46)/145),r=Math.floor((y-130)/100),t=c>=0&&c<3&&r>=0&&r<4&&KEYS[r*3+c];
+      if(t==='Join'){$('code').value=codePad;joinMulti()}else if(t==='⌫')codePad=codePad.slice(0,-1);else if(t&&codePad.length<12)codePad+=t}
+    drawPanel();return}
+  if(won){const y=(1-h.uv.y)*640;if(y>340&&y<440)again();else if(y>470&&y<570)goMenu();return}
+  const i=Math.floor(((1-h.uv.y)*640-120)/100);
+  if(i>=0&&i<3){if(!weapon&&i<held){equip(i+1);panel.visible=false}}else if(i===3){if(canBuy()){buy();panel.visible=false}}else if(i===4)panel.visible=false;
+}
+function toggleMenu(){
+  if(stage<2)return;
+  panel.scale.setScalar(1);
+  if(won&&(panel.visible||!renderer.xr.isPresenting))return; // the win screen stays up
+  if(renderer.xr.isPresenting){
+    panel.visible=!panel.visible;
+    if(panel.visible){const d=V(0,0,-1).applyQuaternion(camera.quaternion);d.y=0;d.normalize();panel.position.copy(camera.position).addScaledVector(d,1.2);panel.rotation.set(0,Math.atan2(-d.x,-d.z),0)}
+  }else $('menu').style.display=$('menu').style.display==='none'?'flex':'none';
+}
+document.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>{equip(+b.dataset.w);$('menu').style.display='none'});
+$('open').onclick=toggleMenu;$('gomenu').onclick=goMenu;$('close').onclick=()=>won?again():toggleMenu();
+
+// flat controls
+const keys={};
+addEventListener('keydown',e=>{if(stage<2)return;keys[e.code]=true;if(e.code==='KeyM')toggleMenu();if(e.code==='KeyG'&&!e.repeat)grab();if(e.code==='KeyR'&&!e.repeat)putBack();if(e.code==='KeyT'&&!e.repeat)drop();if(e.code.startsWith('Digit'))equip(Math.min(3,+e.code[5]||0));if(e.code==='Space')e.preventDefault()});
+addEventListener('keyup',e=>keys[e.code]=false);
+document.querySelectorAll('[data-k]').forEach(b=>{const k=b.dataset.k;const set=v=>{if(k==='Grab'){if(v)grab()}else if(k==='Back'){if(v)putBack()}else if(k==='Drop'){if(v)drop()}else if(k==='Fire'){firing=v;if(v)shoot()}else keys[k]=v};b.onpointerdown=()=>set(true);b.onpointerup=b.onpointercancel=b.onpointerleave=()=>set(false)});
+let drag=null;const el=renderer.domElement;
+el.onpointerdown=e=>{if(phone){if(!pressAt(innerWidth/2,innerHeight/2))tapVR();return}downAt={x:e.clientX,y:e.clientY};el.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY};if(e.pointerType==='mouse'){firing=true;shoot()}};
+el.onpointermove=e=>{if(!drag)return;camera.rotation.y-=(e.clientX-drag.x)*.005;camera.rotation.x=Math.max(-1.4,Math.min(1.4,camera.rotation.x-(e.clientY-drag.y)*.005));drag={x:e.clientX,y:e.clientY}};
+let downAt=null;
+el.onpointercancel=()=>{downAt=null;drag=null;firing=false};
+el.onpointerup=e=>{if(downAt&&Math.hypot(e.clientX-downAt.x,e.clientY-downAt.y)<8)pressAt(e.clientX,e.clientY);downAt=null;drag=null;firing=false};
+
+// physics
+const world=v=>v.clone().applyQuaternion(rig.quaternion).add(rig.position);
+const local=v=>v.clone().sub(rig.position).applyQuaternion(rig.quaternion.clone().invert());
+function turn(dt){
+  let x=0;for(const h of hands){const a=h.pad&&h.pad.axes;if(a){const v=a.length>2?a[2]:a[0];if(Math.abs(v)>Math.abs(x))x=v}}
+  if(Math.abs(x)<.2)return;
+  const head=world(camera.position), was=hands.map(h=>world(h.c.position));
+  rig.rotation.y-=x*2.2*dt;
+  rig.position.add(head.sub(world(camera.position)));
+  // carry planted hands along so turning does not shove the body
+  hands.forEach((h,i)=>{const d=world(h.c.position).sub(was[i]);if(h.anchor)h.anchor.add(d);if(h.last)h.last.add(d)});
+}
+const vel=V(0,0,0), contact=V(0,1,0);
+function pushOut(p,r){
+  let hit=false;
+  for(const b of solids){
+    const e=b.clone().expandByScalar(r);if(!e.containsPoint(p))continue;
+    let best=1e9,ax,to;
+    for(const a of['x','y','z'])for(const side of[e.min[a],e.max[a]]){const d=Math.abs(p[a]-side);if(d<best){best=d;ax=a;to=side}}
+    p[ax]=to;hit=true;contact.set(0,0,0)[ax]=to===e.max[ax]?1:-1;
+  }
+  return hit;
+}
+let planted=false;const history=[];
+function moveVR(dt){
+  const move=V(0,0,0);let n=0;
+  for(const h of hands){
+    const w=world(h.c.position);
+    if(h.anchor){
+      const rel=w.clone().sub(h.anchor);
+      // lifting away from the surface lets go; pushing or dragging moves the body
+      if(rel.dot(h.normal)>.012||rel.length()>.8)h.anchor=null;
+      else{move.sub(rel);n++}
+    }else if(h.last){
+      // sweep the hand path so fast swings cannot pass through surfaces
+      const steps=Math.ceil(h.last.distanceTo(w)/.04)||1;
+      for(let i=1;i<=steps;i++){
+        const q=h.last.clone().lerp(w,i/steps);
+        if(pushOut(q,.1)){h.anchor=q;h.normal.copy(contact);move.add(q.clone().sub(w));n++;break}
+      }
+    }
+  }
+  if(n){
+    move.divideScalar(n);rig.position.add(move);
+    history.push(move.divideScalar(Math.max(dt,.008)));if(history.length>6)history.shift();
+    vel.set(0,0,0);planted=true;
+  }else{
+    if(planted&&history.length){
+      history.forEach(v=>vel.add(v));vel.divideScalar(history.length);
+      if(vel.length()>1.5)vel.multiplyScalar(1.25);
+      vel.clampLength(0,10);history.length=0;planted=false;
+    }
+    vel.y-=9.8*dt;rig.position.addScaledVector(vel,dt);
+  }
+  for(const [drop,r] of [[0,.18],[.55,.2]]){
+    const p=world(camera.position);p.y-=drop;const q=p.clone();
+    if(!pushOut(q,r))continue;
+    rig.position.add(q.sub(p));
+    const into=vel.dot(contact);if(into<0)vel.addScaledVector(contact,-into);
+    if(contact.y>0){vel.x*=Math.exp(-6*dt);vel.z*=Math.exp(-6*dt)}
+  }
+  if(rig.position.y<-5){rig.position.set(0,0,0);vel.set(0,0,0)}
+  for(const h of hands)h.last=(h.anchor||world(h.c.position)).clone();
+}
+// invisible barrier: nobody gets past the edge of the map, however high they climb, jump or fling
+function fence(){
+  const p=world(camera.position),E=29.3;
+  for(const a of['x','z']){const over=p[a]-Math.max(-E,Math.min(E,p[a]));if(over){rig.position[a]-=over;if(vel[a]*over>0)vel[a]=0}}
+}
+let ground=false,swing=0;
+function moveFlat(dt){
+  const f=(keys.KeyW?1:0)-(keys.KeyS?1:0), s=(keys.KeyD?1:0)-(keys.KeyA?1:0), y=camera.rotation.y;
+  const k=1-Math.exp(-(ground?10:3)*dt), pace=6*(.8+.4*Math.abs(Math.sin(swing)));
+  vel.x+=((-Math.sin(y)*f+Math.cos(y)*s)*pace-vel.x)*k;vel.z+=((-Math.cos(y)*f-Math.sin(y)*s)*pace-vel.z)*k;
+  vel.y-=12*dt;if(keys.Space&&ground)vel.y=8.5;
+  const p=rig.position;ground=false;
+  p.x+=vel.x*dt;p.z+=vel.z*dt;
+  const c=V(p.x,p.y+.6,p.z),q=c.clone();if(pushOut(q,.4)){p.x+=q.x-c.x;p.z+=q.z-c.z;if((f||s)&&keys.Space)vel.y=5}
+  p.y+=vel.y*dt;
+  if(p.y<0){p.y=0;vel.y=0;ground=true}
+  for(const b of solids)if(p.x>b.min.x-.3&&p.x<b.max.x+.3&&p.z>b.min.z-.3&&p.z<b.max.z+.3&&p.y<b.max.y&&p.y>b.max.y-.6&&vel.y<=0){p.y=b.max.y;vel.y=0;ground=true}
+  if(f||s)swing+=dt*9;
+}
+function drawArms(vr){
+  hands.forEach(h=>{
+    if(vr)h.pos.copy(h.anchor?local(h.anchor):h.c.position);
+    else h.pos.set(h.s*.3,-.3+Math.sin(swing+h.s)*.05,-.6+Math.sin(swing*h.s)*.07).applyQuaternion(camera.quaternion).add(camera.position);
+    h.m.position.copy(h.pos);h.m.quaternion.copy(vr?h.c.quaternion:camera.quaternion);if(!vr&&held&&h===holder()){h.m.rotateZ(-h.s*2.5);h.m.rotateX(.25)}
+    const sh=V(h.s*.22,-.35,.05).applyQuaternion(camera.quaternion).add(camera.position), d=h.pos.clone().sub(sh), len=d.length();
+    h.shoulder.copy(sh);h.arm.position.copy(sh).addScaledVector(d,.5);h.arm.scale.y=len;h.arm.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());
+  });
+  const r=hands.find(h=>h.side==='right')||hands[1];
+  gun.position.copy(r.pos);gun.quaternion.copy(vr?r.c.quaternion:camera.quaternion);
+  if(!vr)gun.position.add(V(0,-.025,0).applyQuaternion(gun.quaternion));
+  if(weapon){gun.position.add(V(0,0,kick*.05).applyQuaternion(gun.quaternion));gun.rotateX(kick*.14)}
+}
+function reset(keep){if(keep!==true)leaveMulti();[...orbs].forEach(removeOrb);$('menu').classList.remove('over');$('close').textContent='Play';health=100;firing=false;hands.forEach(h=>h.n=1);pickups.forEach(k=>k.wait=0);pull=null;loose.visible=strand.visible=false;hands.forEach(h=>{h.anchor=h.last=null});rig.position.set(0,0,0);vel.set(0,0,0);held=0;scoops=2;popped=0;won=false;carrier=null;dropped.forEach(d=>{scene.remove(d.m)});dropped.length=0;blobs.forEach(b=>{b.dead=false;b.m.visible=true;place(b)});weapon=0;ammo=forming=half=0;rig.rotation.y=0;sculpt();info();safe=3}
+
+// phone VR: two eyes side by side, head tracking from the phone's motion sensors
+let phone=false,ori=null,yaw0=null;
+const eye=new THREE.PerspectiveCamera(80,1,.03,150);
+const dot=new THREE.Mesh(new THREE.SphereGeometry(.008,8,6),new THREE.MeshBasicMaterial({color:0xffffff,depthTest:false,fog:false}));
+dot.position.z=-1.5;dot.renderOrder=10;dot.visible=false;camera.add(dot);
+const onTilt=e=>{if(e.alpha!=null)ori=e};
+function look(){
+  if(!ori)return;
+  const r=THREE.MathUtils.degToRad, turnBy=r((screen.orientation&&screen.orientation.angle)??window.orientation??0);
+  const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(r(ori.beta),r(ori.alpha),-r(ori.gamma),'YXZ'));
+  q.multiply(new THREE.Quaternion(-Math.SQRT1_2,0,0,Math.SQRT1_2)).multiply(new THREE.Quaternion().setFromAxisAngle(V(0,0,1),-turnBy));
+  if(yaw0===null)yaw0=new THREE.Euler().setFromQuaternion(q,'YXZ').y;
+  camera.quaternion.setFromAxisAngle(V(0,1,0),-yaw0).multiply(q);
+  keys.KeyW=camera.rotation.x<-.45;
+}
+function stereo(){
+  const w=innerWidth/2,h=innerHeight;
+  eye.aspect=w/h;eye.updateProjectionMatrix();renderer.setScissorTest(true);
+  for(const s of[-1,1]){
+    camera.updateMatrixWorld();
+    eye.position.set(s*.032,0,0).applyQuaternion(camera.quaternion).add(camera.position).applyQuaternion(rig.quaternion).add(rig.position);
+    eye.quaternion.copy(rig.quaternion).multiply(camera.quaternion);
+    renderer.setViewport(s<0?0:w,0,w,h);renderer.setScissor(s<0?0:w,0,w,h);renderer.render(scene,eye);
+  }
+  renderer.setScissorTest(false);renderer.setViewport(0,0,innerWidth,innerHeight);
+}
+function tapVR(){
+  if(!weapon){if(!held&&scoops){scoops--;held++;sync()}equip(1);return}
+  firing=true;shoot();
+}
+function phoneUI(on){
+  phone=dot.visible=on;keys.KeyW=false;firing=false;
+  for(const id of['hud','side','pad','aim'])$(id).style.display=on?'none':'';
+  $('leave').style.display=on?'block':'none';
+  if(on)$('menu').style.display='none';
+  else{removeEventListener('deviceorientation',onTilt);camera.rotation.set(0,0,0)}
+}
+const noMotion=()=>{$('phonemsg').textContent='Motion sensors aren’t available here. Open this page in your phone’s web browser (Safari or Chrome), not inside the Claude app.'};
+$('phone').onclick=async()=>{
+  try{
+    const D=window.DeviceOrientationEvent;
+    if(D&&D.requestPermission&&await D.requestPermission()!=='granted')return noMotion();
+    const perms=window.claude&&window.claude.use&&await window.claude.use('permissions');
+    if(perms)await perms.request(['motion']);
+    ori=null;yaw0=null;addEventListener('deviceorientation',onTilt);
+    setTimeout(()=>{if(!ori){removeEventListener('deviceorientation',onTilt);return noMotion()}phoneUI(true)},1000);
+  }catch(e){noMotion()}
+};
+$('leave').onclick=()=>{phoneUI(false);$('menu').style.display='flex'};
+
+const clock=new THREE.Clock();
+renderer.setAnimationLoop(()=>{
+  const dt=Math.min(clock.getDelta(),.04), vr=renderer.xr.isPresenting, paused=stage<2||(!vr&&$('menu').style.display!=='none');
+  for(const h of hands){const btn=h.pad?h.pad.buttons:[];
+    // A or X: thumb, trigger: middle, grip: last
+    [btn[4],btn[0],btn[1]].forEach((x,k)=>{const f=h.m.userData.fingers[k],grasping=held>0&&h===holder(),goal=grasping?-1.25:x?-1.35*(x.value||(x.pressed?1:0)):0;f.rotation.x+=(goal*.75-f.rotation.x)*Math.min(1,dt*25);f.userData.end.rotation.x=f.rotation.x*1.1});
+    const b=!!btn[5]?.pressed;if(vr&&b&&!h.prev)toggleMenu();h.prev=b}
+  if(phone){if($('menu').style.display!=='none')phoneUI(false);else look()}
+  if(multi)syncMulti(dt);
+  if(!paused&&!won){
+    if(vr){turn(dt);moveVR(dt)}else moveFlat(dt);
+    cool-=dt;safe-=dt;if(firing&&weapon>1)shoot();
+    if(multi&&!multi.game){if(vr&&hands.some(h=>world(h.pos).distanceTo(sign.position)<.4))startGame();}
+    fence();
+  }
+  const active=!paused&&!won, live=multi?multi.game:active; // in multiplayer the world keeps going while you are in a menu
+  if(live){
+    const head=world(camera.position);
+    for(const k of pickups){
+      k.wait-=dt;k.m.visible=k.wait<=0;k.m.rotation.y+=dt;
+      const near=head.distanceTo(k.m.position)<1.4||hands.some(h=>world(h.pos).distanceTo(k.m.position)<.6);
+      if(active&&k.m.visible&&near&&scoops+held+dropped.length<3){const had=hands[0].n;scoops++;k.wait=20;k.m.visible=false;
+        if(following()){k.mine=Date.now()+1500;report('k',pickups.indexOf(k))}
+        sync();collect(k.m.position,hands[hands[0].n>had?0:1]);info()}
+    }
+    const chase=targets(head,active);
+    for(const b of blobs){
+      if(b.dead)continue;
+      if(!following()){
+        const was=b.m.position.clone();
+        let goal=null,len=Infinity;
+        for(const p of chase){const l=Math.hypot(p.x-was.x,p.z-was.z);if(l<len){len=l;goal=p}}
+        if(goal){
+          const d=goal.clone().sub(was);d.y=0;d.normalize();
+          b.m.lookAt(goal.x,was.y,goal.z);
+          if(len<22){
+            b.detour-=dt;
+            let hold=false;
+            if(b.kind==='shooter'&&len<18){
+              const seen=canSee(b,goal);b.reload-=dt;
+              if(seen&&b.reload<=0){
+                b.reload=2.5;fireOrb(b,goal);
+                if(multi){const o=orbs[orbs.length-1],id=multi.j+':'+(++multi.seq);multi.seen.add(id);multi.shots=multi.shots.filter(x=>Date.now()-x.t<1000);multi.shots.push({t:Date.now(),d:[id,...o.m.position.toArray(),...o.v.toArray()]})}
+              }
+              hold=seen&&len<8;
+            }
+            if(b.detour>0&&b.kind!=='climber')d.applyAxisAngle(V(0,1,0),b.side*1.5); // walk around whatever is in the way
+            if(!hold)b.m.position.addScaledVector(d,1.7*dt);
+            if(b.kind!=='climber'&&!hold&&blockBlob(b.m.position)&&b.m.position.distanceTo(was)<1.0*dt){if(b.detour>0)b.side*=-1;b.detour=1.2}
+          }
+        }
+        if(b.kind==='climber')climb(b,was,dt);
+      }
+      if(!paused&&!won&&safe<=0&&b.m.position.distanceTo(V(head.x,head.y-.7,head.z))<1.2){
+        safe=2;if(following())report('b',blobs.indexOf(b),b.life);else place(b);
+        health=Math.max(0,health-20);
+        if(health===0){if(pull)endPull(false);info();end('Squished!',`You popped ${popped} blobs.`)}
+        else{if(pull)endPull(false);if(scoops)scoops--;else if(held)held--;else if(half)half=0;else{crumble();weapon=0;forming=0}sculpt();info()}
+      }
+    }
+  }
+  if(live)flyOrbs(dt,!paused&&!won?world(camera.position):V(0,-100,0));
+  for(const t of[...tracers]){t.t-=dt;if(t.t<0){scene.remove(t.l);t.l.geometry.dispose();tracers.splice(tracers.indexOf(t),1)}}
+  if(vr&&stage<2){const d=V(0,0,-1).applyQuaternion(camera.quaternion);d.y=0;d.normalize();panel.position.copy(camera.position).addScaledVector(d,1.6);panel.rotation.set(0,Math.atan2(-d.x,-d.z),0)}
+  sideHud.visible=vr&&stage===2;for(const h of hands)h.beam.visible=vr&&panel.visible;drawArms(vr);menuDots(vr);stretch(dt);if(!paused)fall(dt);showCarried();animate(dt);
+  if(phone)stereo();else renderer.render(scene,camera);
+});
+let vrOK=false;
+function step(n){
+  stage=n;
+  if(n===1){$('play').hidden=$('settings').hidden=$('options').hidden=true;$('normal').hidden=$('multi').hidden=false}
+  if(n===2){$('start').style.display='none';$('menu').style.display='none';panel.visible=false;safe=3}
+  drawPanel();
+}
+$('play').onclick=()=>step(1);
+function options(open){$('options').hidden=!open;$('play').hidden=$('settings').hidden=open;$('renaming').hidden=true;$('rename').hidden=false;$('who').textContent='Your name: '+myName}
+function saveName(){
+  const n=$('name').value.trim().slice(0,12);
+  if(n){myName=n;try{localStorage.setItem('clayName',n)}catch(e){}}
+  options(true);
+}
+$('settings').onclick=()=>options(true);
+$('optback').onclick=()=>options(false);
+$('rename').onclick=()=>{$('rename').hidden=true;$('renaming').hidden=false;$('name').value=''};
+$('savename').onclick=saveName;
+const typeName=k=>{const n=$('name');n.value=k==='⌫'?n.value.slice(0,-1):(n.value+k).slice(0,12)};
+for(const k of[...'1234567890QWERTYUIOPASDFGHJKLZXCVBNM','␣','⌫']){const b=document.createElement('button');b.textContent=k;b.onclick=()=>typeName(k==='␣'?' ':k);$('keys').append(b)}
+$('name').onkeydown=e=>{if(e.key==='Enter')saveName();else if(e.key==='Backspace')typeName('⌫');else if(e.key.length===1&&!e.ctrlKey&&!e.metaKey)typeName(e.key)};
+// cursor shown over the on-screen menus
+function moveCursor(e){
+  const open=['start','menu'].some(id=>{const el=$(id);return getComputedStyle(el).display!=='none'&&el.contains(e.target)});
+  const c=$('cursor');c.style.display=open?'block':'none';c.style.left=e.clientX+'px';c.style.top=e.clientY+'px';
+}
+addEventListener('pointermove',moveCursor);addEventListener('pointerdown',moveCursor);
+// and a dot where each controller points at the headset menu
+const dots=hands.map(()=>{const d=new THREE.Mesh(new THREE.SphereGeometry(.018,12,8),new THREE.MeshBasicMaterial({color:0x1565c0,depthTest:false}));d.renderOrder=20;d.visible=false;scene.add(d);return d});
+function menuDots(vr){
+  hands.forEach((h,i)=>{
+    dots[i].visible=false;if(!vr||!panel.visible)return;
+    h.c.updateWorldMatrix(true,false);ray.ray.origin.setFromMatrixPosition(h.c.matrixWorld);ray.ray.direction.set(0,0,-1).transformDirection(h.c.matrixWorld);
+    const hit=ray.intersectObject(panel)[0];if(hit){dots[i].visible=true;dots[i].position.copy(hit.point)}
+  });
+}
+$('normal').onclick=()=>step(2);
+const showPlay=msg=>{$('startmsg').textContent=msg||'';$('startvr').hidden=true;if(stage===0)options(false)};
+$('startvr').onclick=async()=>{
+  if(vrOK)await $('vr').onclick();
+  showPlay(renderer.xr.isPresenting?'':'Headset VR didn’t start here, so you can play on this screen.');
+};
+renderer.xr.addEventListener('sessionstart',()=>{if(stage<2){panel.visible=true;panel.scale.setScalar(3);drawPanel()}else panel.scale.setScalar(1)});
+const noVR=()=>{const n=document.createElement('small');n.textContent='Headset VR isn’t available in this window. To play in a headset, open the game file from your own HTTPS web address in the headset’s browser.';$('vr').after(n)};
+if(!navigator.xr)noVR();else navigator.xr.isSessionSupported('immersive-vr').then(ok=>{
+  if(!ok)return noVR();vrOK=true;
+  $('vr').onclick=async()=>{
+    try{
+      const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});
+      await renderer.xr.setSession(s);camera.rotation.set(0,0,0);$('menu').style.display='none';vel.set(0,0,0);hands.forEach(h=>{h.anchor=h.last=null});
+      s.addEventListener('end',()=>{rig.rotation.y=0;camera.position.set(0,1.5,0);camera.rotation.set(0,0,0);panel.visible=false;$('menu').style.display='flex'});
+    }catch(e){$('msg').textContent='Headset VR is blocked here. Host the file at your own web address to play in VR.'}
+  };
+}).catch(noVR);
+addEventListener('resize',()=>{if(!renderer.xr.isPresenting){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}});
+// multiplayer: players with the same code share a flat grass world
+let multi=null,joining=false,allSolids=null,allWalls=null;
+// The first player with a code hosts it; everyone else connects to them and the host passes positions along.
+function peerJoin(name){return new Promise((ok,fail)=>{
+  const hostId='clayclimbers-v1-'+name,others=new Map();
+  let peer=null,conn=null,hosting=false,mine={},dead=false,ready=false,heard=Date.now(),retry;
+  const prune=()=>{for(const[id,o]of others)if(Date.now()-o.t>5000)others.delete(id)};
+  function stop(){clearTimeout(retry);const p=peer;peer=conn=null;hosting=false;if(p)p.destroy();others.clear()}
+  function end(){dead=true;clearTimeout(limit);clearInterval(watch);stop()}
+  function again(){if(dead)return;stop();heard=Date.now();retry=setTimeout(host,500+Math.random()*1500)}
+  const room={
+    id:()=>hosting?'host':(peer&&peer.id)||'',
+    presence(d){mine=d;if(conn&&conn.open)conn.send(d);return Promise.resolve()},
+    peers(){prune();return[{peer:'me',sameTab:true,presence:mine},...[...others].map(([id,o])=>({peer:id,presence:o.d}))]},
+    leave(){end();return Promise.resolve()}
+  };
+  function done(){heard=Date.now();if(!ready){ready=true;clearTimeout(limit);ok(room)}}
+  function host(){
+    const p=peer=new Peer(hostId);
+    p.on('open',()=>{hosting=true;done()});
+    p.on('connection',c=>{
+      c.on('data',d=>{
+        if(!others.has(c.peer)&&others.size>=7)return; // 8 players at most
+        others.set(c.peer,{d,t:Date.now()});prune();
+        if(c.open)c.send({all:[['host',mine],...[...others].filter(([id])=>id!==c.peer).map(([id,o])=>[id,o.d])]});
+      });
+      c.on('close',()=>others.delete(c.peer));
+    });
+    p.on('disconnected',()=>setTimeout(()=>{if(peer===p&&!p.destroyed&&p.disconnected)p.reconnect()},2000));
+    p.on('error',e=>{if(peer!==p)return;if(e.type==='unavailable-id'){peer=null;p.destroy();guest()}else if(p.destroyed)again()});
+  }
+  function guest(){
+    const p=peer=new Peer();
+    p.on('open',()=>{
+      if(peer!==p)return;
+      const c=conn=p.connect(hostId,{serialization:'json',reliable:true});
+      c.on('open',done);
+      c.on('data',m=>{if(conn!==c||!m||!Array.isArray(m.all))return;heard=Date.now();others.clear();for(const[id,d]of m.all)others.set(String(id),{d,t:heard})});
+      c.on('close',()=>{if(conn===c)again()});
+    });
+    p.on('error',()=>{if(peer===p)again()});
+  }
+  const limit=setTimeout(()=>{end();fail()},15000);
+  const watch=setInterval(()=>{if(ready&&conn&&Date.now()-heard>8000)again()},2000); // the host left
+  host();
+})}
+let myName='';
+try{myName=(localStorage.getItem('clayName')||'').slice(0,12)}catch(e){}
+myName=myName||'Player '+(10+Math.floor(Math.random()*90));
+const cleanName=n=>(typeof n==='string'&&n.trim().slice(0,12))||'Player';
+function nameTag(name){
+  const c=document.createElement('canvas');c.width=256;c.height=64;const g=c.getContext('2d');
+  g.fillStyle='rgba(0,0,0,.6)';g.fillRect(0,0,256,64);g.fillStyle='#fff';g.font='bold 34px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText(name,128,34,240);
+  const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;
+  const tag=new THREE.Sprite(new THREE.SpriteMaterial({map:t,toneMapped:false}));tag.scale.set(.64,.16,1);return tag;
+}
+function dropTag(a){if(!a.tag)return;a.g.remove(a.tag);a.tag.material.map.dispose();a.tag.material.dispose();a.tag=null}
+function makeAvatar(id){
+  let n=0;for(const ch of id)n=(n*31+ch.charCodeAt(0))>>>0;
+  const c=[0x4f9bd9,0xe0b33f,0x5fb36a,0xd95f8c,0x8d6fd1,0xe8743b][n%6];
+  const g=new THREE.Group(),head=new THREE.Group(),body=lump(.24,c),face=lump(.22,c);head.add(face);
+  for(const x of[-.08,.08]){const e=lump(.05,0xffffff),p=lump(.025,0x222222);e.position.set(x,.05,-.2);p.position.z=-.04;e.add(p);head.add(e)}
+  const hs=[-1,1].map(makeHand);const gun=new THREE.Group();g.add(head,body,gun,...hs);g.visible=false;scene.add(g);
+  return{g,head,body,hs,gun,weapon:0,fresh:true,tag:null,name:''};
+}
+function dropAvatar(a){dropTag(a);scene.remove(a.g);a.g.traverse(o=>o.geometry&&o.geometry.dispose())}
+const vec=a=>Array.isArray(a)&&a.length===3&&a.every(Number.isFinite)?V(...a):null;
+// Shared world: the player who has been in the game longest runs the monsters and orange balls; everyone else copies them.
+const following=()=>!!(multi&&multi.game&&multi.from);
+function report(type,i,life=0,dmg=0){multi.ev.push({e:[++multi.seq,type,i,life,dmg],t:Date.now()})}
+function hurt(b,dmg){b.hp-=dmg;if(b.hp<=0)defeat(b)}
+const round=x=>+x.toFixed(2);
+function snapshot(){
+  return{n:popped,k:pickups.map(k=>round(Math.max(0,k.wait))),
+    m:blobs.map(b=>[...b.m.position.toArray(),b.m.quaternion.y,b.m.quaternion.w].map(round).concat(b.dead?1:0,b.life,b.hp)),
+    s:multi.shots.filter(x=>Date.now()-x.t<1000).map(x=>x.d)};
+}
+function follow(w,t){
+  if(!w||!Array.isArray(w.m)||!Array.isArray(w.k))return;
+  blobs.forEach((b,i)=>{
+    const d=w.m[i];if(!d)return;
+    const [x,y,z,qy,qw,dead,life,hp]=d,p=V(x,y,z),fresh=life!==b.life||b.dead!==!!dead;
+    b.dead=!!dead;b.m.visible=!dead;b.life=life;b.hp=hp;
+    b.m.position.lerp(p,fresh?1:t);b.m.quaternion.set(0,qy,0,qw).normalize();
+  });
+  pickups.forEach((k,i)=>{if(Date.now()>(k.mine||0))k.wait=w.k[i]||0});
+  for(const [id,x,y,z,vx,vy,vz] of w.s||[]){
+    if(multi.seen.has(id))continue;multi.seen.add(id);
+    const m=lump(.16,0xff4fd8);m.position.set(x,y,z);scene.add(m);orbs.push({m,t:4,v:V(vx,vy,vz)});
+  }
+  if(w.n!==popped){popped=w.n;info();if(popped>=TOTAL&&!won)win()}
+}
+function shareWorld(peers,dt){
+  if(!multi.game)return;
+  const inGame=peers.filter(q=>!q.sameTab&&q.presence&&q.presence.g),t=1-Math.exp(-14*dt);
+  if(popped<TOTAL){
+    // whoever joined the run first is in charge; finished runs don't count
+    let best={j:multi.j,id:multi.room.id(),from:null};
+    for(const q of inGame){const d=q.presence;if(!d.f&&(d.j<best.j||(d.j===best.j&&q.peer<best.id)))best={j:d.j,id:q.peer,from:q.peer}}
+    const old=inGame.find(q=>q.peer===multi.from);
+    if(old&&old.presence.f){follow(old.presence.w,t);return} // the run we were in just ended
+    multi.from=best.from;
+  }
+  if(multi.from){const q=inGame.find(q=>q.peer===multi.from);if(q)follow(q.presence.w,t);return}
+  // we are in charge: apply what the others did
+  for(const q of inGame)for(const [seq,type,i,life,dmg] of q.presence.e||[]){
+    const key=q.peer+':'+q.presence.j+':'+seq;if(multi.done.has(key))continue;multi.done.add(key);
+    if(type==='k'){if(pickups[i]&&pickups[i].wait<=0)pickups[i].wait=20;continue}
+    const b=blobs[i];if(!b||b.dead||b.life!==life||popped>=TOTAL)continue;
+    if(type==='h')hurt(b,dmg);else place(b); // 'b' means it bumped into them
+  }
+}
+// who the monsters can chase: anyone who is playing, not in a menu and not just hit
+function targets(head,active){
+  const list=active&&safe<=0?[head]:[];
+  if(multi)for(const q of multi.room.peers()){const d=q.presence;if(!q.sameTab&&d&&d.g&&d.r){const p=vec(d.p);if(p)list.push(p)}}
+  return list;
+}
+function syncMulti(dt){
+  const r=a=>a.toArray().map(x=>+x.toFixed(2));
+  multi.wait-=dt;
+  if(multi.wait<=0){
+    multi.wait=.07;
+    const look=V(0,0,-1).applyQuaternion(camera.quaternion).applyQuaternion(rig.quaternion);
+    multi.ev=multi.ev.filter(x=>Date.now()-x.t<3000);
+    gun.updateWorldMatrix(true,false);const gp=V(),gq=new THREE.Quaternion();gun.matrixWorld.decompose(gp,gq,V());
+    const turn=h=>h.m.getWorldQuaternion(new THREE.Quaternion()).toArray().map(x=>+x.toFixed(3));
+    multi.room.presence({nm:multi.name,qa:turn(hands[0]),qb:turn(hands[1]),sd:hands.map(h=>h.s),p:r(world(camera.position)),g:multi.game?1:0,yaw:+Math.atan2(-look.x,-look.z).toFixed(2),a:r(world(hands[0].pos)),b:r(world(hands[1].pos)),
+      w8:weapon,gp:r(gp),gq:gq.toArray().map(x=>+x.toFixed(3)),
+      j:multi.j,f:popped>=TOTAL?1:0,r:!won&&safe<=0&&(renderer.xr.isPresenting||$('menu').style.display==='none')?1:0,
+      e:multi.ev.map(x=>x.e),w:multi.game&&!multi.from?snapshot():null}).catch(()=>{});
+  }
+  const here=new Set(),k=1-Math.exp(-14*dt);
+  const peers=multi.room.peers();shareWorld(peers,dt);
+  for(const q of peers){
+    if(q.sameTab)continue;
+    const d=q.presence||{},p=vec(d.p),a=vec(d.a),b=vec(d.b);if(!p||!a||!b||!!d.g!==multi.game)continue;
+    here.add(q.peer);
+    let v=multi.others.get(q.peer);if(!v){v=makeAvatar(q.peer);multi.others.set(q.peer,v)}
+    const t=v.fresh?1:k;v.fresh=false;v.g.visible=true;
+    v.head.position.lerp(p,t);v.head.rotation.y=Number.isFinite(d.yaw)?d.yaw:0;
+    v.body.position.copy(v.head.position);v.body.position.y-=.48;
+    [a,b].forEach((x,i)=>{
+      const hand=v.hs[i],q=i?d.qb:d.qa,side=d.sd&&d.sd[i];
+      hand.position.lerp(x,t);
+      if(!Array.isArray(q))hand.rotation.set(0,v.head.rotation.y,0);
+      if(side===1||side===-1)setSide(hand,side);
+      if(Array.isArray(q)&&q.length===4&&q.every(Number.isFinite))hand.quaternion.slerp(new THREE.Quaternion().fromArray(q).normalize(),t);
+    });
+    const name=cleanName(d.nm);
+    if(name!==v.name){dropTag(v);v.name=name;v.tag=nameTag(name);v.g.add(v.tag)}
+    v.tag.position.copy(v.head.position);v.tag.position.y+=.42;
+    const w=[1,2,3].includes(d.w8)?d.w8:0,gp=vec(d.gp);
+    if(w!==v.weapon){v.weapon=w;buildGun(v.gun,w)}
+    if(w&&gp&&Array.isArray(d.gq)){v.gun.position.lerp(gp,t);v.gun.quaternion.fromArray(d.gq).normalize()}
+  }
+  for(const[id,v]of multi.others)if(!here.has(id)){dropAvatar(v);multi.others.delete(id)}
+  const count=multi.room.peers().length;if(count!==multi.count){multi.count=count;info()}
+}
+function leaveMulti(){
+  if(!multi)return;
+  lobbyCube.visible=sign.visible=false;pickups.forEach(k=>{k.wait=0;k.m.visible=true});
+  multi.others.forEach(dropAvatar);multi.room.leave().catch(()=>{});multi=null;
+  solids.splice(0,solids.length,...allSolids);walls.splice(0,walls.length,...allWalls);
+  for(const m of[...mapParts,stone])m.visible=true;$('menu').classList.remove('mp');
+}
+async function joinMulti(){
+  const code=$('code').value.toUpperCase().replace(/[^A-Z0-9]/g,'');
+  const say=t=>{$('startmsg').textContent=t;drawPanel()};
+  if(!code)return say('Type a code first. Your friend types the same one.');
+  if(joining)return;joining=true;say('Joining…');
+  try{
+    const room=await peerJoin(code.toLowerCase());
+    if(stage!==1){room.leave();return}
+    reset();multi={name:myName,room,code,others:new Map(),wait:0,count:0,from:null,j:0,seq:0,ev:[],shots:[],done:new Set(),seen:new Set()};
+    allSolids=[...solids];allWalls=[...walls];enterLobby();
+    $('menu').classList.add('mp');say('');
+    step(2);info();
+  }catch(e){say('Couldn’t connect. Check your internet; some networks block this.')}
+  finally{joining=false}
+}
+$('multi').onclick=()=>{$('multi').hidden=$('normal').hidden=true;$('entry').hidden=false};
+$('join').onclick=joinMulti;
+function digit(t){const c=$('code');c.value=t==='⌫'?c.value.slice(0,-1):(c.value+t).slice(0,12)}
+for(const t of['1','2','3','4','5','6','7','8','9','⌫','0']){const b=document.createElement('button');b.textContent=t;b.onclick=()=>digit(t);$('digits').append(b);if(t==='0')b.style.gridColumn='2 / span 1'}
+addEventListener('keydown',e=>{if($('entry').hidden||stage!==1)return;if(/^[0-9]$/.test(e.key))digit(e.key);else if(e.key==='Backspace')digit('⌫');else if(e.key==='Enter'&&e.target.tagName!=='BUTTON')joinMulti()});
+
+// lobby: a cube with a Play button that takes you into the normal map
+const lobbyCube=box(1.6,1.6,1.6,0xd9774b,0,.8,-6,brick);
+const signCanvas=document.createElement('canvas');signCanvas.width=256;signCanvas.height=112;
+{const g=signCanvas.getContext('2d');g.fillStyle='#2f8f4e';g.fillRect(0,0,256,112);g.fillStyle='#fff';g.font='bold 70px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText('PLAY',128,60)}
+const sign=new THREE.Mesh(new THREE.PlaneGeometry(1.2,.52),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(signCanvas)}));
+sign.position.set(0,1.1,-5.18);lobbyCube.visible=sign.visible=false;scene.add(lobbyCube,sign);
+function enterLobby(){
+  multi.game=false;
+  solids.splice(0,solids.length,allSolids[0],new THREE.Box3().setFromObject(lobbyCube));walls.splice(0,walls.length,allWalls[0],lobbyCube);
+  for(const m of[...mapParts,stone])m.visible=false;
+  blobs.forEach(retire);pickups.forEach(k=>k.m.visible=false);lobbyCube.visible=sign.visible=true;
+  rig.position.set(Math.random()*4-2,0,Math.random()*3-1);vel.set(0,0,0);
+  $('msg').textContent='Multiplayer code: '+multi.code+'. Press PLAY on the cube to start.';info();
+}
+function startGame(){
+  if(!multi||multi.game)return;
+  reset(true);multi.game=true;multi.j=Date.now();multi.from=null;multi.ev=[];multi.shots=[];pickups.forEach(k=>k.mine=0);
+  solids.splice(0,solids.length,...allSolids);walls.splice(0,walls.length,...allWalls);
+  for(const m of[...mapParts,stone])m.visible=true;
+  lobbyCube.visible=sign.visible=false;pickups.forEach(k=>k.m.visible=true);blobs.forEach(b=>{b.dead=false;b.m.visible=true;place(b)});
+  $('msg').textContent='Normal mode. Multiplayer code: '+multi.code;info();
+}
+function pressPlay(ray){
+  if(!multi||multi.game)return false;
+  sign.updateMatrixWorld();
+  if(!new THREE.Raycaster(ray.origin,ray.direction).intersectObject(sign).length)return false;
+  startGame();return true;
+}
+function pressAt(x,y){
+  const r=new THREE.Raycaster();camera.updateMatrixWorld(true);
+  r.setFromCamera(new THREE.Vector2(x/innerWidth*2-1,1-y/innerHeight*2),camera);
+  return pressPlay(r.ray);
+}
+
+sculpt();info(); // every launch starts fresh
+// quitting VR wipes the run and brings back the start screen
+renderer.xr.addEventListener('sessionend',()=>{
+  reset();stage=0;codePad=null;drawPanel();
+  $('start').style.display='';$('startvr').hidden=false;$('play').hidden=$('settings').hidden=$('options').hidden=$('normal').hidden=$('multi').hidden=$('entry').hidden=true;$('startmsg').textContent='';
+  $('msg').textContent='Grab parts off your arms and shape them into a blaster.';$('close').textContent='Play';
+});
+</script>
+</body>
+</html>
